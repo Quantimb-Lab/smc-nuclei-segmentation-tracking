@@ -17,23 +17,11 @@ def remove_small_objects(mask: np.ndarray, min_area: int = 80) -> np.ndarray:
     return keep[labels].astype(np.uint8)
 
 
-def _eccentricity(moments: dict) -> float:
-    if moments["m00"] == 0:
-        return 0.0
-    mu20 = moments["mu20"] / moments["m00"]
-    mu11 = moments["mu11"] / moments["m00"]
-    mu02 = moments["mu02"] / moments["m00"]
-    common = math.sqrt((mu20 - mu02) ** 2 + 4 * mu11**2)
-    lam1 = (mu20 + mu02 + common) / 2.0
-    lam2 = (mu20 + mu02 - common) / 2.0
-    return math.sqrt(1 - lam2 / lam1) if lam1 > 0 else 0.0
-
-
 def build_annotation(image_path: str, mask: np.ndarray) -> dict:
     """Describe every connected object in ``mask`` (uint8, foreground non-zero).
 
     Per object: centroid (x, y), area, bbox (min_row, min_col, max_row, max_col),
-    eccentricity, equivalent diameter, perimeter, solidity, roundness (4*pi*A/P^2)
+    equivalent diameter, perimeter, solidity, circularity (``roundness``, 4*pi*A/P^2)
     and the external contour (``outline``).
     """
     binary = (mask > 0).astype(np.uint8)
@@ -45,7 +33,7 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
         region = (labeled[y : y + h, x : x + w] == label).astype(np.uint8)
         contours, _ = cv2.findContours(region, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-        outline, perimeter, ecc, solidity = [], 0.0, 0.0, 0.0
+        outline, perimeter, solidity = [], 0.0, 0.0
         if contours:
             cnt = contours[0].reshape(-1, 2)
             cnt[:, 0] += x
@@ -54,7 +42,6 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
                 cnt = np.vstack([cnt, cnt[0]])
             outline = cnt.tolist()
             perimeter = cv2.arcLength(contours[0], True)
-            ecc = _eccentricity(cv2.moments(contours[0]))
             hull_area = cv2.contourArea(cv2.convexHull(contours[0]))
             solidity = area / hull_area if hull_area > 0 else 0.0
 
@@ -64,7 +51,6 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
                 "centroid": [float(centroids[label][0]), float(centroids[label][1])],
                 "area": float(area),
                 "bbox": [y, x, y + h - 1, x + w - 1],
-                "eccentricity": ecc,
                 "equivalent_diameter": math.sqrt(4.0 * area / math.pi) if area > 0 else 0.0,
                 "perimeter": perimeter,
                 "solidity": solidity,

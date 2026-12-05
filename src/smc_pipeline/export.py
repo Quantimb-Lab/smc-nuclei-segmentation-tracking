@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
-FIELDS = ["track_id", "frame", "x", "y", "area", "eccentricity", "perimeter", "roundness"]
+FIELDS = ["track_id", "frame", "x", "y", "area", "perimeter", "roundness"]
 
 
 def write_tracks_csv(tracks: Dict[int, List[Optional[dict]]], frame_numbers: Sequence[int], path) -> int:
@@ -20,8 +20,8 @@ def write_tracks_csv(tracks: Dict[int, List[Optional[dict]]], frame_numbers: Seq
                     continue
                 x, y = cell["centroid"]
                 writer.writerow(
-                    [tid, frame_numbers[i], x, y, cell["area"], cell["eccentricity"],
-                     cell["perimeter"], cell["roundness"]]
+                    [tid, frame_numbers[i], x, y, cell["area"], cell["perimeter"],
+                     cell["roundness"]]
                 )
                 rows += 1
     return rows

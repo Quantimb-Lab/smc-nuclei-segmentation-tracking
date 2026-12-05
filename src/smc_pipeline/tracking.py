@@ -14,8 +14,9 @@ from scipy.spatial import cKDTree
 class TrackerConfig:
     """Linking parameters.
 
-    radius_px: candidate search radius around the last known centroid (original
-        code: 4 x magnification = 16 px at 4x).
+    radius_px: candidate search radius around the last known centroid. 16 px
+        (about 26 um at 1.61 um/pixel) exceeds the expected frame-to-frame nuclear
+        displacement while limiting the number of candidates in dense fields.
     gap_tolerance: consecutive frames a track may go unmatched before it ends.
     w_*: weights of the linking score terms (see ``link_score``).
     """
@@ -25,7 +26,6 @@ class TrackerConfig:
     w_centroid: float = 0.3
     w_area: float = 1.0
     w_shape: float = 1.0
-    w_ecc: float = 0.3
     w_perimeter: float = 0.3
     w_roundness: float = 0.3
 
@@ -55,12 +55,11 @@ def link_score(a: dict, b: dict, cfg: TrackerConfig) -> float:
     """Weighted dissimilarity between a cell and a candidate in the next frame (lower = better).
 
     Terms: centroid distance (px), relative area difference, Euclidean distance between
-    Hu-moment vectors, and absolute differences in eccentricity, relative perimeter
-    and roundness. Features are used unnormalised, as in the original analysis.
+    Hu-moment vectors, relative perimeter difference and absolute circularity (roundness)
+    difference. Features are used unnormalised, as in the original analysis.
     """
     d_pos = float(np.linalg.norm(np.asarray(a["centroid"]) - np.asarray(b["centroid"])))
     d_area = abs(a["area"] - b["area"]) / (a["area"] or 1)
-    d_ecc = abs(a["eccentricity"] - b["eccentricity"])
     d_per = abs(a["perimeter"] - b["perimeter"]) / (a["perimeter"] or 1)
     d_round = abs(a.get("roundness", 0) - b.get("roundness", 0))
     ha, hb = a.get("hu_moments"), b.get("hu_moments")
@@ -69,7 +68,6 @@ def link_score(a: dict, b: dict, cfg: TrackerConfig) -> float:
         cfg.w_centroid * d_pos
         + cfg.w_area * d_area
         + cfg.w_shape * d_shape
-        + cfg.w_ecc * d_ecc
         + cfg.w_perimeter * d_per
         + cfg.w_roundness * d_round
     )

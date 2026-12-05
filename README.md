@@ -10,25 +10,27 @@ vascular smooth muscle cells (VSMCs). Code accompanying the SMC manuscript.
 1. **Segment** (`smc-pipeline segment`): bright-field TIFFs are normalised (ImageNet mean/std),
    passed through the segmentation network, thresholded (default 0.5), and connected components
    smaller than 80 px are removed. One JSON per image stores, for every detected nucleus, its
-   centroid, area, bounding box, eccentricity, equivalent diameter, perimeter, solidity,
-   roundness (4πA/P²) and outline.
+   centroid, area, bounding box, equivalent diameter, perimeter, solidity,
+   circularity (`roundness`, 4πA/P²) and outline.
 2. **Track** (`smc-pipeline track`): nuclei are linked across frames of one well/field and
-   written to a tidy CSV (`track_id, frame, x, y, area, eccentricity, perimeter, roundness`).
+   written to a tidy CSV (`track_id, frame, x, y, area, perimeter, roundness`).
 
 ### Tracking details
 
 For each active track, candidates in the next frame within a search radius of the last known
-centroid (default **16 px**, i.e. 4 × magnification at 4×) are scored; the lowest score among
+centroid (default **16 px**, about 26 µm at 1.61 µm/pixel, chosen to exceed the expected
+frame-to-frame nuclear displacement while limiting candidates in dense fields) are scored; the lowest score among
 unclaimed candidates is linked (greedy, tracks processed in creation order). Unmatched
 detections start new tracks; a track ends after **2** consecutive missed frames.
 
 ```
-score = 0.3·d_centroid + 1.0·d_area + 1.0·d_Hu + 0.3·d_ecc + 0.3·d_perimeter + 0.3·d_roundness
+score = 0.3·d_centroid + 1.0·d_area + 1.0·d_Hu + 0.3·d_perimeter + 0.3·d_circularity
 ```
 
 `d_centroid` is Euclidean distance in pixels; `d_area` and `d_perimeter` are differences
 relative to the previous detection; `d_Hu` is the Euclidean distance between the 7-element
-Hu-moment vectors of the outlines; `d_ecc` and `d_roundness` are absolute differences.
+Hu-moment vectors of the outlines; `d_circularity` is the absolute difference in circularity
+(`roundness`).
 Features are not normalised. There is no explicit handling of division, death, field
 entry/exit, merges or splits: such events appear as track ends and new track starts. No
 minimum track length is applied; filter the CSV downstream. All parameters live in

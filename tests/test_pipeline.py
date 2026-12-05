@@ -26,7 +26,7 @@ def test_annotation_of_disk():
     ann = build_annotation("x.tif", disk_mask([(40, 40)], radius=10))
     (cell,) = ann["cells"]
     assert abs(cell["centroid"][0] - 40) < 0.5
-    assert cell["eccentricity"] < 0.1 and cell["roundness"] > 0.8
+    assert cell["roundness"] > 0.8 and cell["solidity"] > 0.9
 
 
 def test_tracking_follows_moving_nuclei(tmp_path):
