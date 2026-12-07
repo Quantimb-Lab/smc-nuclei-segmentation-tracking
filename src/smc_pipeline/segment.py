@@ -48,6 +48,7 @@ def segment_folder(
     batch_size: int = 8,
     device: Optional[str] = None,
     overwrite: bool = False,
+    architecture: str = "sam_vit_b",
 ) -> int:
     """Segment every image under ``input_dir`` and write one JSON per image.
 
@@ -57,14 +58,12 @@ def segment_folder(
     """
     import torch  # imported lazily so the tracking step does not need PyTorch
 
-    from .model import build_model
+    from .model import load_trained_model
 
     input_dir, output_dir = Path(input_dir), Path(output_dir)
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
-    model = build_model()
-    model.load_state_dict(torch.load(weights, map_location=device))
-    model.to(device).eval()
+    model = load_trained_model(weights, architecture=architecture, device=device)
 
     todo: List[Tuple[Path, Path]] = []
     for img in find_images(input_dir):
@@ -76,7 +75,9 @@ def segment_folder(
     with torch.inference_mode():
         for batch in _batches(todo, batch_size):
             tensor = torch.from_numpy(np.stack([load_image(p) for p, _ in batch])).to(device)
-            probs = torch.sigmoid(model(tensor))[:, 0].cpu().numpy()
+            with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
+                logits = model(tensor)
+            probs = torch.sigmoid(logits.float())[:, 0].cpu().numpy()
             for (img_path, out_path), prob in zip(batch, probs):
                 mask = remove_small_objects((prob > threshold).astype(np.uint8), min_area)
                 annotation = build_annotation(str(img_path), mask)

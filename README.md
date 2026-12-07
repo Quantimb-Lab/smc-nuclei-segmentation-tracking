@@ -36,17 +36,37 @@ entry/exit, merges or splits: such events appear as track ends and new track sta
 minimum track length is applied; filter the CSV downstream. All parameters live in
 `TrackerConfig` (`src/smc_pipeline/tracking.py`).
 
+## Model architectures and manuscript consistency
+
+The default `sam_vit_b` architecture uses Meta's actual 12-block SAM ViT-B image
+encoder, taps layers 3, 6, 9 and 12, and uses a lightweight convolutional decoder
+with a spatial feature pyramid, skip connections and full-resolution binary logits.
+ImageNet normalisation is applied once. SAM's prompt encoder and original mask
+decoder are not used. The upstream SAM dependency is pinned to a source commit.
+
+This is a new implementation of the architecture described in the manuscript.
+It does **not** establish that this architecture produced previously reported
+results. The original `DummySAMEncoder` / convolutional network is preserved as
+`legacy_conv`, with identical state-dict names. Its 3.8 MB checkpoint cannot be
+loaded as SAM ViT-B. Do not relabel old weights or attach old performance numbers
+to this new architecture. A matching trained checkpoint and evaluation run are
+required before claiming that code, weights and results describe the same model.
+
 ## Install
 
 ```bash
 pip install -e .            # tracking only
-pip install -e ".[segment]" # adds PyTorch for segmentation
+pip install -e ".[segment]" # original convolutional architecture
+pip install -e ".[sam]"     # actual SAM ViT-B architecture and training
 ```
 
 ## Usage
 
 ```bash
-smc-pipeline segment --input path/to/tifs --output out/json --weights model.pth
+smc-pipeline segment --input path/to/tifs --output out/json --weights runs/sam/best.pth
+# Evaluate an original convolutional checkpoint explicitly:
+smc-pipeline segment --architecture legacy_conv --input path/to/tifs \
+                    --output out/legacy_json --weights sam_segmentation_model.pth
 smc-pipeline track --json-dir out/json --prefix "A1_03_1_24_Bright Field-High Contrast" \
                    --output out/A1_tracks.csv
 ```
@@ -56,13 +76,44 @@ the segmentation step names them when images are exported as `<prefix>_<frame>.t
 Pixel size and frame interval are not applied by the code; convert pixel units to µm using
 your acquisition metadata.
 
-## Notes
+## Training and reproducibility
 
-- **Model weights and data are not included.** The network is defined in
-  `src/smc_pipeline/model.py`: a strided convolutional encoder and a small convolutional
-  decoder. Checkpoints trained with the original research code (class names
-  `DummySAMEncoder` / `SAMSegmentationModel`) load unchanged because layer names are identical.
-- Training pseudo-masks (Otsu + adaptive thresholding) are not part of this release.
+Training code is included in `src/smc_pipeline/train.py`; the configuration is
+`configs/sam_vit_b.json`. It specifies 25 frozen-encoder epochs followed by 15
+unfrozen epochs, batch size 8, 32 workers, binary cross-entropy with logits and
+image-only artifact augmentation (probability 0.4, transparency 0.3–0.7).
+Decoder width, learning rates, seed and the detailed decoder reassembly are new
+implementation choices; the manuscript does not uniquely specify these details.
+
+Supply an explicit CSV containing `image,mask,split`, with paths relative to the
+CSV and splits `train`, `validation`, and `test`. Training/validation masks are
+pseudo-labels; the 30 held-out `test` images use independent manual masks. The
+loader rejects cross-split identical images. The test split is never used for
+training or model selection. Choose independent fields/wells for splitting where
+possible; do not infer a historical split from this new manifest.
+
+```bash
+smc-pipeline train --manifest data/splits.csv --pretrained-sam sam_vit_b_01ec64.pth \
+                   --config configs/sam_vit_b.json --output runs/sam --device cuda:0
+```
+
+An original Meta SAM ViT-B foundation checkpoint is needed to initialise training.
+The command produces `best.pth`, `last.pth`, measured losses in `loss.csv`, and
+`run.json` with the configuration, explicit split records, input/checkpoint SHA256
+hashes and source revision. Checkpoints identify their architecture and include
+the encoder and decoder weights. Actual measured results must be regenerated;
+the reported loss of 0.22 and Dice of 0.87 are not assumed by the code.
+
+## Release contents
+
+- **Trained study weights and imaging data are not included.** The new SAM
+  implementation has not yet been linked to a verified study checkpoint or
+  rerun of the reported evaluations. Including training code does not make a
+  trained checkpoint available. The response letter and Data Availability text
+  must state the actual release contents until weights are deposited.
+- Training pseudo-masks (Otsu + adaptive thresholding) are supplied separately.
+- Historical convolutional code is in `src/smc_pipeline/legacy_model.py`;
+  current SAM architecture code is in `src/smc_pipeline/model.py`.
 
 ## Tests
 
