@@ -27,6 +27,7 @@ def test_annotation_of_disk():
     (cell,) = ann["cells"]
     assert abs(cell["centroid"][0] - 40) < 0.5
     assert cell["roundness"] > 0.8 and cell["solidity"] > 0.9
+    assert 18 <= cell["longest_diameter"] <= 21
 
 
 def test_tracking_follows_moving_nuclei(tmp_path):

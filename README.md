@@ -41,7 +41,8 @@ smc-pipeline segment --input data/images --output output/json --weights model.pt
 
 Images are normalized using ImageNet mean/std. Predictions are thresholded at
 0.5 and components smaller than 80 pixels are removed. One JSON per image
-stores nuclear positions, outlines and shape measurements.
+stores nuclear positions, outlines and shape measurements (area, perimeter,
+longest and equivalent diameter, circularity, solidity).
 
 ## Tracking
 

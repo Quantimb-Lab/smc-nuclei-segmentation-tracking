@@ -21,7 +21,7 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
     """Describe every connected object in ``mask`` (uint8, foreground non-zero).
 
     Per object: centroid (x, y), area, bbox (min_row, min_col, max_row, max_col),
-    equivalent diameter, perimeter, solidity, circularity (``roundness``, 4*pi*A/P^2)
+    equivalent diameter, longest diameter (maximum Feret diameter), perimeter, solidity, circularity (``roundness``, 4*pi*A/P^2)
     and the external contour (``outline``).
     """
     binary = (mask > 0).astype(np.uint8)
@@ -33,7 +33,7 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
         region = (labeled[y : y + h, x : x + w] == label).astype(np.uint8)
         contours, _ = cv2.findContours(region, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-        outline, perimeter, solidity = [], 0.0, 0.0
+        outline, perimeter, solidity, longest = [], 0.0, 0.0, 0.0
         if contours:
             cnt = contours[0].reshape(-1, 2)
             cnt[:, 0] += x
@@ -42,7 +42,10 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
                 cnt = np.vstack([cnt, cnt[0]])
             outline = cnt.tolist()
             perimeter = cv2.arcLength(contours[0], True)
-            hull_area = cv2.contourArea(cv2.convexHull(contours[0]))
+            hull = cv2.convexHull(contours[0])
+            hull_area = cv2.contourArea(hull)
+            pts = hull.reshape(-1, 2).astype(np.float64)
+            longest = float(np.sqrt(((pts[:, None] - pts[None]) ** 2).sum(-1).max()))
             solidity = area / hull_area if hull_area > 0 else 0.0
 
         cells.append(
@@ -52,6 +55,7 @@ def build_annotation(image_path: str, mask: np.ndarray) -> dict:
                 "area": float(area),
                 "bbox": [y, x, y + h - 1, x + w - 1],
                 "equivalent_diameter": math.sqrt(4.0 * area / math.pi) if area > 0 else 0.0,
+                "longest_diameter": longest,
                 "perimeter": perimeter,
                 "solidity": solidity,
                 "roundness": 4.0 * math.pi * area / perimeter**2 if perimeter > 0 else 0.0,
