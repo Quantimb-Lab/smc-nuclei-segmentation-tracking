@@ -16,7 +16,7 @@ connections. It returns full-resolution binary segmentation logits.
 
 ## Weights
 
-[Model weights (initialized)](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=sharing)
+[Model weights](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=sharing)
 
 ## Training
 
