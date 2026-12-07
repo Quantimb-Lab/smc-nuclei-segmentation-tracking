@@ -48,7 +48,6 @@ def segment_folder(
     batch_size: int = 8,
     device: Optional[str] = None,
     overwrite: bool = False,
-    architecture: str = "sam_vit_b",
 ) -> int:
     """Segment every image under ``input_dir`` and write one JSON per image.
 
@@ -58,12 +57,12 @@ def segment_folder(
     """
     import torch  # imported lazily so the tracking step does not need PyTorch
 
-    from .model import load_trained_model
+    from .model import load_model
 
     input_dir, output_dir = Path(input_dir), Path(output_dir)
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
-    model = load_trained_model(weights, architecture=architecture, device=device)
+    model = load_model(weights, device=device)
 
     todo: List[Tuple[Path, Path]] = []
     for img in find_images(input_dir):

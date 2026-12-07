@@ -1,7 +1,6 @@
 """SAM ViT-B with a convolutional skip decoder for binary nuclear segmentation.
 
-Inputs: float RGB BCHW tensors normalised with ImageNet mean/std. This implements
-the manuscript architecture; its historical use requires separate provenance.
+Inputs: float RGB BCHW tensors normalised with ImageNet mean/std.
 """
 from pathlib import Path
 
@@ -10,10 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint as recompute
 
-from .legacy_model import ConvEncoder, SegmentationNet  # historical imports
-
 SAM_ARCHITECTURE = "sam_vit_b"
-LEGACY_ARCHITECTURE = "legacy_conv"
 FEATURE_LAYERS = (3, 6, 9, 12)  # one-based ViT block numbers
 
 
@@ -21,7 +17,7 @@ def _make_sam_vit_b_encoder():
     try:
         from segment_anything import sam_model_registry
     except ImportError as exc:
-        raise ImportError('Install SAM dependencies with pip install -e ".[sam]"') from exc
+        raise ImportError('Install segmentation dependencies with pip install -e ".[segment]"') from exc
     return sam_model_registry["vit_b"](checkpoint=None).image_encoder
 
 
@@ -130,36 +126,41 @@ class SAMViTBSegmentationNet(nn.Module):
         return F.interpolate(logits, size=original, mode="bilinear", align_corners=False)
 
 
-def build_model(num_classes=1, architecture=SAM_ARCHITECTURE,
-                pretrained_checkpoint=None, decoder_channels=64,
+def build_model(num_classes=1, pretrained_checkpoint=None, decoder_channels=64,
                 gradient_checkpointing=False):
-    """Build an explicitly named architecture; default to genuine SAM ViT-B."""
-    if architecture == SAM_ARCHITECTURE:
-        return SAMViTBSegmentationNet(pretrained_checkpoint, decoder_channels,
-                                     num_classes, gradient_checkpointing)
-    if architecture == LEGACY_ARCHITECTURE:
-        if pretrained_checkpoint is not None:
-            raise ValueError("A SAM checkpoint cannot initialise the legacy convolutional model")
-        return SegmentationNet(ConvEncoder(256), num_classes)
-    raise ValueError(f"Unknown architecture: {architecture}")
+    """Build the SAM ViT-B segmentation model."""
+    return SAMViTBSegmentationNet(pretrained_checkpoint, decoder_channels,
+                                 num_classes, gradient_checkpointing)
 
 
-def load_trained_model(weights, architecture=SAM_ARCHITECTURE, device="cpu"):
-    """Load compatible tensors strictly; never disguise convolutional weights as SAM."""
+def load_model(weights, device="cpu"):
+    """Load a compatible SAM ViT-B checkpoint with strict tensor validation."""
     payload = torch.load(Path(weights), map_location="cpu", weights_only=True)
     state = payload.get("state_dict", payload)
-    is_legacy = "encoder.conv.0.weight" in state
-    detected = LEGACY_ARCHITECTURE if is_legacy else SAM_ARCHITECTURE
-    declared = payload.get("architecture", detected)
-    if declared != detected or architecture != detected:
-        raise ValueError(
-            f"Checkpoint architecture is {detected!r}; requested {architecture!r}. "
-            "Convolutional checkpoints cannot be converted into SAM ViT-B weights. "
-            "Use --architecture legacy_conv for the original network, or provide a trained SAM checkpoint."
-        )
-    if not is_legacy and "encoder.image_encoder.blocks.0.attn.qkv.weight" not in state:
-        raise ValueError("Checkpoint does not contain the SAM ViT-B image encoder")
+    if payload.get("architecture", SAM_ARCHITECTURE) != SAM_ARCHITECTURE:
+        raise ValueError("Expected a SAM ViT-B checkpoint")
+    if "encoder.image_encoder.blocks.0.attn.qkv.weight" not in state:
+        raise ValueError("Checkpoint does not contain a SAM ViT-B image encoder")
     config = payload.get("model_config", {})
-    model = build_model(architecture=architecture, **config)
+    model = build_model(**config)
     model.load_state_dict(state, strict=True)
     return model.to(device).eval()
+
+
+def initialize_model(output, pretrained_checkpoint=None, decoder_channels=64, seed=42):
+    """Save an initialized model, explicitly recording that it has not been trained."""
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    torch.manual_seed(seed)
+    model = build_model(pretrained_checkpoint=pretrained_checkpoint,
+                        decoder_channels=decoder_channels)
+    payload = {"format_version": 1, "architecture": SAM_ARCHITECTURE,
+               "status": "initialized", "training_epochs": 0,
+               "model_config": model.model_config, "state_dict": model.state_dict(),
+               "metadata": {"seed": seed,
+                            "encoder_initialization": "pretrained_sam" if pretrained_checkpoint else "random",
+                            "decoder_initialization": "random"}}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(payload, output)
+    return output

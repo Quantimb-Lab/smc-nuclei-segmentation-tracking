@@ -63,32 +63,30 @@ def test_feature_taps_full_resolution_and_freeze_unfreeze(compact_vit):
     assert model.encoder.image_encoder.blocks[-1].attn.qkv.weight.grad is not None
 
 
-def test_legacy_weights_are_rejected_as_sam_and_load_explicitly(tmp_path):
-    old = models.build_model(architecture="legacy_conv").eval()
-    path = tmp_path/"legacy.pth"
-    torch.save(old.state_dict(), path)
-    with pytest.raises(ValueError, match="cannot be converted"):
-        models.load_trained_model(path)
-    loaded = models.load_trained_model(path, architecture="legacy_conv")
-    x = torch.randn(1, 3, 33, 49)
-    with torch.no_grad():
-        assert torch.equal(old(x), loaded(x))
+def test_incompatible_checkpoint_is_rejected(tmp_path):
+    path = tmp_path/"model.pth"
+    torch.save({"unrelated.weight":torch.ones(2,2)}, path)
+    with pytest.raises(ValueError, match="SAM ViT-B image encoder"):
+        models.load_model(path)
 
 
 def test_new_checkpoint_round_trip_and_architecture_metadata(tmp_path, compact_vit):
+    path = models.initialize_model(tmp_path/"model.pth", decoder_channels=8, seed=123)
+    payload = torch.load(path, map_location="cpu", weights_only=True)
+    assert payload["status"] == "initialized" and payload["training_epochs"] == 0
+    assert payload["metadata"]["decoder_initialization"] == "random"
     model = models.build_model(decoder_channels=8).eval()
-    path = tmp_path/"sam.pth"
-    payload = {"architecture": "sam_vit_b", "model_config": model.model_config,
-               "state_dict": model.state_dict()}
-    torch.save(payload, path)
-    loaded = models.load_trained_model(path)
+    model.load_state_dict(payload["state_dict"])
+    loaded = models.load_model(path)
     x = torch.randn(1, 3, 40, 64)
     with torch.no_grad():
         assert torch.equal(model(x), loaded(x))
-    payload["architecture"] = "legacy_conv"
+    payload["architecture"] = "other"
     torch.save(payload, path)
-    with pytest.raises(ValueError, match="Checkpoint architecture"):
-        models.load_trained_model(path)
+    with pytest.raises(ValueError, match="Expected a SAM ViT-B checkpoint"):
+        models.load_model(path)
+    with pytest.raises(FileExistsError):
+        models.initialize_model(path)
 
 
 def make_manifest(tmp_path):
@@ -141,9 +139,9 @@ def test_two_stage_training_and_serialised_run_metadata(tmp_path, monkeypatch):
         def forward(self, x): return self.decoder(self.encoder(x))
     monkeypatch.setattr(train, "build_model", lambda **kwargs: TinyNetwork())
     manifest = make_manifest(tmp_path)
-    config = json.loads((Path(__file__).parents[1]/"configs/sam_vit_b.json").read_text())
+    config = json.loads((Path(__file__).parents[1]/"configs/default.json").read_text())
     config.update(frozen_epochs=1, unfrozen_epochs=1, batch_size=1, num_workers=0,
-                  decoder_channels=8, expected_test_images=1)
+                  decoder_channels=8)
     cfg = tmp_path/"config.json"; cfg.write_text(json.dumps(config))
     weights = tmp_path/"foundation.pth"; weights.write_bytes(b"test fixture only")
     result = train.train_model(manifest, weights, tmp_path/"run", cfg, "cpu")

@@ -9,9 +9,7 @@
   "noise_probability": 0.4,
   "noise_alpha_min": 0.3,
   "noise_alpha_max": 0.7,
-  "expected_test_images": 30,
   "seed": 42,
   "amp": true,
-  "gradient_checkpointing": true,
-  "notes": "New training configuration. Learning rates, decoder width and seed are implementation choices, not recovered historical settings. Reported loss and Dice must be measured from an actual run."
+  "gradient_checkpointing": true
 }

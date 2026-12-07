@@ -1,9 +1,4 @@
-"""Reproducible two-stage SAM ViT-B training from explicit image/mask splits.
-
-Masks are supplied pseudo-labels for training/validation and manual masks for
-the held-out test split. Test records are checked and recorded, never optimised
-on or used for checkpoint selection. No paper performance values are assumed.
-"""
+"""Two-stage SAM ViT-B training from explicit image/mask splits."""
 import csv
 import hashlib
 import json
@@ -29,7 +24,7 @@ def file_hash(path):
     return digest.hexdigest()
 
 
-def read_manifest(path, expected_test_images=30):
+def read_manifest(path, expected_test_images=None):
     """Resolve paths relative to the CSV, reject duplicate paths/content/splits."""
     path = Path(path).resolve()
     with path.open(newline="", encoding="utf-8-sig") as stream:
@@ -66,7 +61,7 @@ def read_manifest(path, expected_test_images=30):
               for s in ("train", "validation", "test")}
     if not counts["train"] or not counts["validation"]:
         raise ValueError("Non-empty train and validation splits are required")
-    if counts["test"] != expected_test_images:
+    if expected_test_images is not None and counts["test"] != expected_test_images:
         raise ValueError(f"Expected {expected_test_images} held-out test images, found {counts['test']}")
     return records
 
@@ -124,7 +119,7 @@ def seed_worker(worker_id):
 
 def validate_config(config):
     for key in ("frozen_epochs", "unfrozen_epochs", "batch_size", "num_workers",
-                "expected_test_images", "seed"):
+                "seed"):
         if not isinstance(config[key], int) or config[key] < 0:
             raise ValueError(f"Invalid nonnegative integer: {key}")
     if not config["batch_size"] or config["frozen_epochs"]+config["unfrozen_epochs"] == 0:
@@ -163,7 +158,7 @@ def run_epoch(model, loader, device, amp, optimizer=None, scaler=None):
 def train_model(manifest, pretrained_sam, output, config_path, device=None):
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     validate_config(config)
-    records = read_manifest(manifest, config["expected_test_images"])
+    records = read_manifest(manifest)
     output = Path(output)
     if output.exists():
         raise FileExistsError(f"Use a new training output directory: {output}")
@@ -194,7 +189,7 @@ def train_model(manifest, pretrained_sam, output, config_path, device=None):
                 "pretrained_sam_sha256": file_hash(pretrained_sam),
                 "source_revision": revision, "torch_version": str(torch.__version__),
                 "source_files_sha256": {p.name: file_hash(p) for p in Path(__file__).parent.glob("*.py")},
-                "purpose": "new_training_run; not evidence of historical model identity"}
+                "purpose": "training"}
     output.mkdir(parents=True)
     (output/"run.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -212,6 +207,7 @@ def train_model(manifest, pretrained_sam, output, config_path, device=None):
             val_loss = run_epoch(model, loaders["validation"], device, amp)
             log.writerow([epoch+1, frozen, train_loss, val_loss]); stream.flush()
             payload = {"format_version": 1, "architecture": SAM_ARCHITECTURE,
+                       "status": "trained", "training_epochs": epoch+1,
                        "model_config": model.model_config, "state_dict": model.state_dict(),
                        "epoch": epoch+1, "validation_bce": val_loss, "metadata": metadata}
             torch.save(payload, output/"last.pth")

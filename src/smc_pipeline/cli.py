@@ -1,4 +1,4 @@
-"""Command-line interface: ``smc-pipeline segment`` and ``smc-pipeline track``."""
+"""Commands for model initialization, training, segmentation and tracking."""
 import argparse
 
 from .export import write_tracks_csv
@@ -12,7 +12,6 @@ def _segment(args) -> None:
         args.input, args.output, args.weights,
         threshold=args.threshold, min_area=args.min_area,
         batch_size=args.batch_size, device=args.device, overwrite=args.overwrite,
-        architecture=args.architecture,
     )
     print(f"Segmented {n} images -> {args.output}")
 
@@ -30,6 +29,12 @@ def _train(args) -> None:
     train_model(args.manifest, args.pretrained_sam, args.output, args.config, args.device)
 
 
+def _init(args) -> None:
+    from .model import initialize_model
+    path = initialize_model(args.output, args.pretrained_sam, args.decoder_channels, args.seed)
+    print(f"Initialized checkpoint saved to {path} (training epochs: 0)")
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="smc-pipeline", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -38,8 +43,6 @@ def main(argv=None) -> None:
     seg.add_argument("--input", required=True, help="folder of .tif images (searched recursively)")
     seg.add_argument("--output", required=True, help="folder for JSON annotations")
     seg.add_argument("--weights", required=True, help="path to model checkpoint (.pth)")
-    seg.add_argument("--architecture", choices=["sam_vit_b", "legacy_conv"], default="sam_vit_b",
-                     help="checkpoint architecture; legacy_conv selects the original convolutional network")
     seg.add_argument("--threshold", type=float, default=0.5, help="probability threshold")
     seg.add_argument("--min-area", type=int, default=80, help="remove objects smaller than this (px)")
     seg.add_argument("--batch-size", type=int, default=8)
@@ -62,6 +65,13 @@ def main(argv=None) -> None:
     train.add_argument("--config", required=True, help="training configuration JSON")
     train.add_argument("--device", default=None)
     train.set_defaults(func=_train)
+
+    init = sub.add_parser("init", help="initialize and save a model checkpoint")
+    init.add_argument("--output", required=True, help="checkpoint output path")
+    init.add_argument("--pretrained-sam", default=None, help="optional Meta SAM ViT-B encoder checkpoint")
+    init.add_argument("--decoder-channels", type=int, default=64)
+    init.add_argument("--seed", type=int, default=42)
+    init.set_defaults(func=_init)
 
     args = parser.parse_args(argv)
     args.func(args)
