@@ -16,7 +16,7 @@ connections. It returns full-resolution binary segmentation logits.
 
 ## Weights
 
-[Download model.pth](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=drivesdk)
+[Download model.pth](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=sharing)
 
 This initialized checkpoint contains a pretrained SAM ViT-B encoder and a
 randomly initialized decoder. It has not been fine-tuned for nuclear segmentation.
