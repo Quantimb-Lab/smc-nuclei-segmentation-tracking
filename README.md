@@ -16,19 +16,7 @@ connections. It returns full-resolution binary segmentation logits.
 
 ## Weights
 
-[Download model.pth](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=sharing)
-
-This initialized checkpoint contains a pretrained SAM ViT-B encoder and a
-randomly initialized decoder. It has not been fine-tuned for nuclear segmentation.
-
-To create a checkpoint locally:
-
-```bash
-smc-pipeline init --pretrained-sam encoder.pth --output model.pth
-```
-
-`encoder.pth` is an [original Meta SAM ViT-B checkpoint](https://github.com/facebookresearch/segment-anything#model-checkpoints). Without
-`--pretrained-sam`, both the encoder and decoder are randomly initialized.
+[Model weights (initialized)](https://drive.google.com/file/d/1oes2CkpzGG3T_5l6c4Eqm3U8Kpk6sFLe/view?usp=sharing)
 
 ## Training
 
@@ -65,6 +53,12 @@ JSON filenames must follow `<prefix>_<frame>.json`. The tracker links nuclei
 within 16 pixels using centroid distance, relative area/perimeter differences,
 Hu moments and circularity. Tracks end after two consecutive missed frames.
 Settings are in `TrackerConfig`; coordinates remain in pixels.
+
+## Data
+
+Imaging exports are indexed on the lab server at
+`/local/data0/data/SMC_imaging_data/`, with a README and acquisition crosswalk
+to the original exports.
 
 ## Tests
 
